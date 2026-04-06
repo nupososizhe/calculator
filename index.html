@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Финансовый калькулятор</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f5f7fa;
+            margin: 0;
+            padding: 20px;
+            color: #333;
+        }
+        
+        h1 {
+            text-align: center;
+            color: #2c3e50;
+            margin-bottom: 30px;
+        }
+        
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+        }
+        
+        .info-panel {
+            background-color: #e8f4fd;
+            border-left: 4px solid #3498db;
+            padding: 15px;
+            margin-bottom: 20px;
+            border-radius: 4px;
+        }
+        
+        .info-panel h3 {
+            margin-top: 0;
+            color: #2980b9;
+        }
+        
+        .controls {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 20px;
+            margin-left: 140px;
+        }
+        
+        button {
+            padding: 8px 16px;
+            background-color: #3498db;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: background-color 0.3s;
+        }
+        
+        button:hover {
+            background-color: #2980b9;
+        }
+        
+        button.remove {
+            background-color: #e74c3c;
+        }
+        
+        button.remove:hover {
+            background-color: #c0392b;
+        }
+        
+        .log {
+            background-color: #f8f9fa;
+            border: 1px solid #e9ecef;
+            padding: 15px;
+            border-radius: 4px;
+            height: 150px;
+            overflow-y: auto;
+            margin-top: 20px;
+        }
+        
+        .log h3 {
+            margin-top: 0;
+            color: #495057;
+        }
+        
+        .log-entry {
+            margin-bottom: 5px;
+            padding: 5px;
+            border-radius: 3px;
+        }
+        
+        .created {
+            background-color: #d4edda;
+            color: #155724;
+        }
+        
+        .updated {
+            background-color: #fff3cd;
+            color: #856404;
+        }
+        
+        .removed {
+            background-color: #f8d7da;
+            color: #721c24;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Финансовый калькулятор</h1>
+        
+        <div class="controls">
+            <button id="add-calc">Добавить калькулятор</button>
+            <button id="remove-calc" class="remove">Удалить калькулятор</button>
+            <button id="update-attr">Обновить атрибуты</button>
+        </div>
+        
+        <div id="calculator-container">
+            <financial-calculator 
+                loan-amount="100000" 
+                interest-rate="5.5" 
+                loan-term="5">
+            </financial-calculator>
+        </div>
+        
+        <div class="log">
+            <h3>Журнал жизненного цикла компонента</h3>
+            <div id="lifecycle-log"></div>
+        </div>
+    </div>
+
+    <script>
+        class FinancialCalculator extends HTMLElement {
+            static observedAttributes = ["loan-amount", "interest-rate", "loan-term"];
+            
+            constructor() {
+                super();
+                
+                this.attachShadow({ mode: 'open' });
+                
+                this.loanAmount = 0;
+                this.interestRate = 0;
+                this.loanTerm = 0;
+                this.monthlyPayment = 0;
+                this.totalPayment = 0;
+                this.totalInterest = 0;
+                
+                this.logLifecycle('created', 'Компонент создан');
+            }
+            
+            connectedCallback() {
+                this.render();
+                this.setupEventListeners();
+                this.calculate();
+                
+                this.logLifecycle('connected', 'Компонент подключен к DOM');
+            }
+            
+            disconnectedCallback() {
+                this.logLifecycle('disconnected', 'Компонент отключен от DOM');
+            }
+            
+            attributeChangedCallback(name, oldValue, newValue) {
+                if (oldValue !== newValue) {
+                    this.logLifecycle('updated', `Атрибут ${name} изменен: ${oldValue} -> ${newValue}`);
+                    
+                    switch(name) {
+                        case 'loan-amount':
+                            this.loanAmount = parseFloat(newValue) || 0;
+                            break;
+                        case 'interest-rate':
+                            this.interestRate = parseFloat(newValue) || 0;
+                            break;
+                        case 'loan-term':
+                            this.loanTerm = parseFloat(newValue) || 0;
+                            break;
+                    }
+                    
+                    this.updateFormInputs();
+                    this.calculate();
+                }
+            }
+            
+            logLifecycle(type, message) {
+                const event = new CustomEvent('lifecycle', {
+                    detail: { type, message, timestamp: new Date() }
+                });
+                this.dispatchEvent(event);
+            }
+            
+            render() {
+                this.shadowRoot.innerHTML = `
+                    <style>
+                        :host {
+                            display: block;
+                            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+                            max-width: 500px;
+                            margin: 0 auto;
+                            padding: 20px;
+                            background-color: white;
+                            border-radius: 8px;
+                            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+                        }
+                        
+                        h2 {
+                            color: #2c3e50;
+                            text-align: center;
+                            margin-top: 0;
+                        }
+                        
+                        .form-group {
+                            margin-bottom: 15px;
+                        }
+                        
+                        label {
+                            display: block;
+                            margin-bottom: 5px;
+                            font-weight: 600;
+                            color: #34495e;
+                        }
+                        
+                        input {
+                            width: 100%;
+                            padding: 10px;
+                            border: 1px solid #bdc3c7;
+                            border-radius: 4px;
+                            box-sizing: border-box;
+                            font-size: 16px;
+                        }
+                        
+                        input:focus {
+                            outline: none;
+                            border-color: #3498db;
+                            box-shadow: 0 0 0 2px rgba(52, 152, 219, 0.2);
+                        }
+                        
+                        .error {
+                            color: #e74c3c;
+                            font-size: 14px;
+                            margin-top: 5px;
+                        }
+                        
+                        .results {
+                            margin-top: 25px;
+                            padding: 15px;
+                            background-color: #f8f9fa;
+                            border-radius: 6px;
+                        }
+                        
+                        .result-item {
+                            display: flex;
+                            justify-content: space-between;
+                            margin-bottom: 10px;
+                            padding-bottom: 10px;
+                            border-bottom: 1px solid #e9ecef;
+                        }
+                        
+                        .result-item:last-child {
+                            margin-bottom: 0;
+                            padding-bottom: 0;
+                            border-bottom: none;
+                        }
+                        
+                        .result-label {
+                            font-weight: 600;
+                            color: #495057;
+                        }
+                        
+                        .result-value {
+                            font-weight: 700;
+                            color: #2c3e50;
+                        }
+                        
+                        .highlight {
+                            color: #e74c3c;
+                            font-size: 18px;
+                        }
+                    </style>
+                    
+                    <div class="calculator">
+                        <h2>Финансовый калькулятор</h2>
+                        
+                        <div class="form-group">
+                            <label for="loan-amount">Сумма кредита (руб.)</label>
+                            <input type="number" id="loan-amount" min="0" step="1000" placeholder="Введите сумму кредита">
+                            <div class="error" id="loan-amount-error"></div>
+                        </div>
+                        
+                        <div class="form-group">
+                            <label for="interest-rate">Процентная ставка (%)</label>
+                            <input type="number" id="interest-rate" min="0" step="0.1" placeholder="Введите процентную ставку">
+                            <div class="error" id="interest-rate-error"></div>
+                        </div>
+                        
+                        <div class="form-group">
+                            <label for="loan-term">Срок кредита (лет)</label>
+                            <input type="number" id="loan-term" min="1" step="1" placeholder="Введите срок кредита">
+                            <div class="error" id="loan-term-error"></div>
+                        </div>
+                        
+                        <div class="results">
+                            <div class="result-item">
+                                <span class="result-label">Ежемесячный платеж:</span>
+                                <span class="result-value" id="monthly-payment">-</span>
+                            </div>
+                            <div class="result-item">
+                                <span class="result-label">Общая сумма выплат:</span>
+                                <span class="result-value" id="total-payment">-</span>
+                            </div>
+                            <div class="result-item">
+                                <span class="result-label">Общий процент по кредиту:</span>
+                                <span class="result-value" id="total-interest">-</span>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }
+            
+            setupEventListeners() {
+                const loanAmountInput = this.shadowRoot.getElementById('loan-amount');
+                const interestRateInput = this.shadowRoot.getElementById('interest-rate');
+                const loanTermInput = this.shadowRoot.getElementById('loan-term');
+                
+                loanAmountInput.addEventListener('input', (e) => {
+                    this.loanAmount = parseFloat(e.target.value) || 0;
+                    this.setAttribute('loan-amount', this.loanAmount);
+                    this.validateInput('loan-amount', this.loanAmount, 'Сумма кредита должна быть положительным числом');
+                    this.calculate();
+                });
+                
+                interestRateInput.addEventListener('input', (e) => {
+                    this.interestRate = parseFloat(e.target.value) || 0;
+                    this.setAttribute('interest-rate', this.interestRate);
+                    this.validateInput('interest-rate', this.interestRate, 'Процентная ставка должна быть положительным числом');
+                    this.calculate();
+                });
+                
+                loanTermInput.addEventListener('input', (e) => {
+                    this.loanTerm = parseFloat(e.target.value) || 0;
+                    this.setAttribute('loan-term', this.loanTerm);
+                    this.validateInput('loan-term', this.loanTerm, 'Срок кредита должен быть положительным числом');
+                    this.calculate();
+                });
+            }
+            
+            updateFormInputs() {
+                const loanAmountInput = this.shadowRoot.getElementById('loan-amount');
+                const interestRateInput = this.shadowRoot.getElementById('interest-rate');
+                const loanTermInput = this.shadowRoot.getElementById('loan-term');
+                
+                if (loanAmountInput) loanAmountInput.value = this.loanAmount;
+                if (interestRateInput) interestRateInput.value = this.interestRate;
+                if (loanTermInput) loanTermInput.value = this.loanTerm;
+            }
+            
+            validateInput(field, value, errorMessage) {
+                const errorElement = this.shadowRoot.getElementById(`${field}-error`);
+                
+                if (value <= 0 || isNaN(value)) {
+                    errorElement.textContent = errorMessage;
+                    return false;
+                } else {
+                    errorElement.textContent = '';
+                    return true;
+                }
+            }
+            
+            calculate() {
+                const isLoanAmountValid = this.validateInput('loan-amount', this.loanAmount, 'Сумма кредита должна быть положительным числом');
+                const isInterestRateValid = this.validateInput('interest-rate', this.interestRate, 'Процентная ставка должна быть положительным числом');
+                const isLoanTermValid = this.validateInput('loan-term', this.loanTerm, 'Срок кредита должен быть положительным числом');
+                
+                if (!isLoanAmountValid || !isInterestRateValid || !isLoanTermValid) {
+                    this.updateResults('-', '-', '-');
+                    return;
+                }
+                
+                const monthlyRate = this.interestRate / 100 / 12;
+                const numberOfPayments = this.loanTerm * 12;
+                
+                if (monthlyRate === 0) {
+                    this.monthlyPayment = this.loanAmount / numberOfPayments;
+                } else {
+                    this.monthlyPayment = this.loanAmount * 
+                        (monthlyRate * Math.pow(1 + monthlyRate, numberOfPayments)) / 
+                        (Math.pow(1 + monthlyRate, numberOfPayments) - 1);
+                }
+                
+                this.totalPayment = this.monthlyPayment * numberOfPayments;
+                this.totalInterest = this.totalPayment - this.loanAmount;
+                
+                this.updateResults(
+                    this.formatCurrency(this.monthlyPayment),
+                    this.formatCurrency(this.totalPayment),
+                    this.formatCurrency(this.totalInterest)
+                );
+            }
+            
+            updateResults(monthlyPayment, totalPayment, totalInterest) {
+                const monthlyPaymentElement = this.shadowRoot.getElementById('monthly-payment');
+                const totalPaymentElement = this.shadowRoot.getElementById('total-payment');
+                const totalInterestElement = this.shadowRoot.getElementById('total-interest');
+                
+                if (monthlyPaymentElement) monthlyPaymentElement.textContent = monthlyPayment;
+                if (totalPaymentElement) totalPaymentElement.textContent = totalPayment;
+                if (totalInterestElement) totalInterestElement.textContent = totalInterest;
+            }
+            
+            formatCurrency(value) {
+                if (isNaN(value) || value === '-') return value;
+                
+                return new Intl.NumberFormat('ru-RU', {
+                    style: 'currency',
+                    currency: 'RUB',
+                    minimumFractionDigits: 0,
+                    maximumFractionDigits: 0
+                }).format(value);
+            }
+        }
+
+        customElements.define('financial-calculator', FinancialCalculator);
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const calculatorContainer = document.getElementById('calculator-container');
+            const addButton = document.getElementById('add-calc');
+            const removeButton = document.getElementById('remove-calc');
+            const updateButton = document.getElementById('update-attr');
+            const logContainer = document.getElementById('lifecycle-log');
+            
+            let calculatorInstance = document.querySelector('financial-calculator');
+            
+            function handleLifecycleEvent(event) {
+                const { type, message, timestamp } = event.detail;
+                
+                const logEntry = document.createElement('div');
+                logEntry.className = `log-entry ${type}`;
+                logEntry.textContent = `${timestamp.toLocaleTimeString()}: ${message}`;
+                
+                logContainer.appendChild(logEntry);
+                logContainer.scrollTop = logContainer.scrollHeight;
+            }
+            
+            if (calculatorInstance) {
+                calculatorInstance.addEventListener('lifecycle', handleLifecycleEvent);
+            }
+            
+            addButton.addEventListener('click', () => {
+                if (!document.querySelector('financial-calculator')) {
+                    const newCalculator = document.createElement('financial-calculator');
+                    newCalculator.setAttribute('loan-amount', '500000');
+                    newCalculator.setAttribute('interest-rate', '7.5');
+                    newCalculator.setAttribute('loan-term', '10');
+                    
+                    calculatorContainer.appendChild(newCalculator);
+                    calculatorInstance = newCalculator;
+                    calculatorInstance.addEventListener('lifecycle', handleLifecycleEvent);
+                }
+            });
+            
+            removeButton.addEventListener('click', () => {
+                if (calculatorInstance) {
+                    calculatorInstance.remove();
+                    calculatorInstance = null;
+                }
+            });
+            
+            updateButton.addEventListener('click', () => {
+                if (calculatorInstance) {
+                    const randomAmount = Math.floor(Math.random() * 900000) + 100000;
+                    const randomRate = (Math.random() * 10 + 2).toFixed(1);
+                    const randomTerm = Math.floor(Math.random() * 20) + 1;
+                    
+                    calculatorInstance.setAttribute('loan-amount', randomAmount);
+                    calculatorInstance.setAttribute('interest-rate', randomRate);
+                    calculatorInstance.setAttribute('loan-term', randomTerm);
+                }
+            });
+        });
+    </script>
+</body>
+</html>
